@@ -1,0 +1,40 @@
+/* Farm Tracker - motion (Rice Miller keyframes and timings, extended). All disabled under prefers-reduced-motion. */
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes dockIn{0%{transform:translate(-50%,120%);opacity:0}70%{transform:translate(-50%,-6%)}100%{transform:translate(-50%,0);opacity:1}}
+@keyframes dockSide{0%{transform:translate(-120%,-50%);opacity:0}70%{transform:translate(6%,-50%)}100%{transform:translate(0,-50%);opacity:1}}
+@keyframes toastIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes sheetIn{from{opacity:0;transform:translate(-50%,-46%) scale(.97)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes pageEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(183,121,31,.5)}50%{box-shadow:0 0 0 7px rgba(183,121,31,0)}}
+@keyframes vtOut{to{opacity:0}}@keyframes vtIn{from{opacity:0}}
+
+.rise{animation:rise 550ms cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 60ms)}
+.view.on{animation:pageEnter 280ms ease-out}
+.scrim{animation:fade 250ms ease-out}
+.sheet{animation:slideUp 320ms cubic-bezier(.2,.8,.2,1)}
+.sheetwrap.out .scrim{opacity:0;transition:opacity .22s}
+.sheetwrap.out .sheet{transform:translateY(100%);transition:transform .22s ease-in}
+.toast{animation:toastIn 300ms cubic-bezier(.2,.8,.2,1)}
+.toast.out{opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
+.dock{animation:dockIn 600ms cubic-bezier(.2,.9,.3,1.2) both}
+.dk.on i,.dk.pop i{animation:pop 320ms ease-out}
+.skel{animation:shimmer 1.4s linear infinite}
+.net.syncing{animation:pulse 1.2s ease-in-out infinite}
+.tick.pop{animation:pop 420ms ease-out}   /* pending badge turns into a synced tick */
+
+button:active:not(:disabled),.btn:active:not(:disabled){transform:scale(.97)}
+.dk:active{transform:scale(.9)}
+.card,.kpi,.prow,.btn,.chip,.dk,.item,.seg button,.tabs button,.typegrid button{transition-property:transform,box-shadow,background,border-color,color,opacity;transition-duration:.2s}
+
+@media (min-width:700px){.sheet{animation:sheetIn 300ms cubic-bezier(.2,.8,.2,1)}.sheetwrap.out .sheet{transform:translate(-50%,-46%) scale(.97);opacity:0}}
+@media (min-width:900px){.dock{animation:dockSide 600ms cubic-bezier(.2,.9,.3,1.2) both}}
+::view-transition-old(root){animation:160ms ease-out both vtOut}
+::view-transition-new(root){animation:220ms ease-out both vtIn}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}

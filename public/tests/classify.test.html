@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>classify() tests</title>
+<style>body{font:16px system-ui;background:#FFFBF4;color:#272727;max-width:760px;margin:2rem auto;padding:0 1rem}
+li{list-style:none;padding:.35rem .6rem;border-bottom:1px solid #E6DECC}.ok{color:#059669}.bad{color:#C0392B;font-weight:800}h1{font-weight:800}</style></head>
+<body><h1>classify() tests</h1><p id="sum"></p><ul id="out" style="padding:0"></ul>
+<script src="../js/classify.js"></script><script src="cases.js"></script>
+<script>
+const r = CLASSIFY_CASES.run(classify), bad = r.filter(x => !x.ok).length;
+document.getElementById('sum').textContent = (r.length - bad) + ' of ' + r.length + ' passed';
+document.getElementById('out').innerHTML = r.map(x => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '&#10003;' : '&#10007;'} ${x.name}${x.ok ? '' : ' (wanted ' + x.want + ', got ' + x.got + ')'}</li>`).join('');
+</script></body></html>

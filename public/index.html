@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Farm Tracker</title>
+<meta name="theme-color" content="#FFFBF4">
+<meta name="description" content="Offline-first livestock management for cattle and goats">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/motion.css">
+</head>
+<body>
+
+<!-- Landing + login -->
+<div id="landing" class="land" hidden>
+  <div class="logo rise" style="--i:0"><svg viewBox="0 0 512 512"><g fill="none" stroke="#FFFBF4" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"><path d="M150 190c-40-8-70-34-78-70 38-6 74 10 96 40"/><path d="M362 190c40-8 70-34 78-70-38-6-74 10-96 40"/><path d="M150 190c0-40 50-62 106-62s106 22 106 62v70c0 70-40 124-106 124s-106-54-106-124z"/><path d="M200 318h112"/></g><circle cx="400" cy="400" r="34" fill="#9D00FF"/></svg></div>
+  <h1 class="rise" style="--i:1" id="l-name"></h1>
+  <p class="slogan rise" style="--i:2" id="l-slogan"></p>
+  <div class="chips rise" style="--i:3" id="l-chips"></div>
+  <div class="logincard rise" style="--i:4">
+    <div id="l-notice" class="notice" hidden></div>
+    <form data-form="login" autocomplete="on" novalidate>
+      <label class="fld"><span class="lb">Email</span><input type="email" name="email" autocomplete="username" required inputmode="email"></label>
+      <label class="fld"><span class="lb">Password</span><input type="password" name="password" autocomplete="current-password" required><span class="err" id="l-err"></span></label>
+      <button class="btn primary block" type="submit" id="l-go"><span id="l-login"></span></button>
+    </form>
+    <div class="row between mt"><button class="btn ghost small" data-act="forgot" type="button">Forgot password</button><button class="btn accent small" data-act="demo" type="button"><i class="bi bi-play-circle"></i><span id="l-demo"></span></button></div>
+  </div>
+  <div class="perks rise" style="--i:5" id="l-perks"></div>
+  <p class="quote rise" style="--i:6" id="l-quote"></p>
+</div>
+
+<!-- App shell -->
+<div id="app" hidden>
+  <header class="topbar">
+    <h1 id="vt">Home</h1>
+    <span class="pill amber demotag" id="demotag" hidden>Demo</span>
+    <button class="ib" data-act="search" aria-label="Find an animal by tag"><i class="bi bi-search"></i></button>
+    <span class="net" id="net" role="status" aria-live="polite"></span>
+    <button class="ib" data-act="logout" aria-label="Log out"><i class="bi bi-box-arrow-right"></i></button>
+  </header>
+  <main id="main">
+    <section class="view" id="v-home" aria-label="Home"></section>
+    <section class="view" id="v-animals" aria-label="Animals"></section>
+    <section class="view" id="v-animal" aria-label="Animal profile"></section>
+    <section class="view" id="v-add" aria-label="Add animal"></section>
+    <section class="view" id="v-activities" aria-label="Activities"></section>
+    <section class="view" id="v-breeding" aria-label="Breeding and offspring"></section>
+    <section class="view" id="v-reports" aria-label="Reports"></section>
+    <section class="view" id="v-management" aria-label="Management profile"></section>
+    <section class="view" id="v-settings" aria-label="Settings"></section>
+    <section class="view" id="v-sync" aria-label="Sync Centre"></section>
+  </main>
+  <nav class="dock" id="dock" aria-label="Main">
+    <button class="dk" data-act="nav" data-v="home" aria-label="Home"><i class="bi bi-house-door"></i></button>
+    <button class="dk" data-act="nav" data-v="animals" aria-label="Animals"><i class="bi bi-grid"></i></button>
+    <button class="dk add" data-act="nav" data-v="add" aria-label="Add animal"><i class="bi bi-plus-lg"></i></button>
+    <button class="dk" data-act="nav" data-v="activities" aria-label="Activities"><i class="bi bi-calendar-check"></i><span class="dot" id="dk-dot" hidden></span></button>
+    <button class="dk" data-act="more" aria-label="More"><i class="bi bi-three-dots"></i></button>
+  </nav>
+</div>
+
+<div id="sheets"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="lock" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dexie@3.2.7/dist/dexie.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/helpers.js"></script>
+<script src="js/classify.js"></script>
+<script src="js/localdb.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/data.js"></script>
+<script src="js/analytics.js"></script>
+<script src="js/views.js"></script>
+<script src="js/breeding.js"></script>
+<script src="js/manager.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
