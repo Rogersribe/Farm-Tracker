@@ -8,14 +8,46 @@
 
   const S = {
     sb: null, state: 'offline', busy: false, membership: null, justSynced: new Set(), log: [],
-    configured: () => !!CFG.SUPABASE_URL && !CFG.SUPABASE_URL.startsWith('YOUR_') && typeof supabase !== 'undefined',
+    configError: null,
+    configured: () => {
+      const url = String(CFG?.SUPABASE_URL || '').trim();
+      const key = String(CFG?.SUPABASE_ANON_KEY || '').trim();
+      try {
+        const u = new URL(url);
+        if (u.protocol !== 'https:' || !u.hostname.endsWith('.supabase.co')) return false;
+      } catch (_) { return false; }
+      return /^(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+)$/.test(key) && !/service_role/i.test(key) && typeof supabase !== 'undefined' && typeof supabase.createClient === 'function';
+    },
     online: () => navigator.onLine,
 
     init() {
-      if (S.configured()) S.sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+      S.configError = null;
+      if (!CFG?.SUPABASE_URL || !CFG?.SUPABASE_ANON_KEY) S.configError = 'Supabase URL or publishable/anon key is missing in js/config.js.';
+      else if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(CFG.SUPABASE_URL).trim())) S.configError = 'Supabase URL is invalid. Copy the Project URL from Supabase Settings > API.';
+      else if (!/^(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+)$/.test(String(CFG.SUPABASE_ANON_KEY).trim()) || /service_role/i.test(String(CFG.SUPABASE_ANON_KEY))) S.configError = 'The browser must use a valid publishable key (sb_publishable_) or legacy anon public JWT, never a secret/service-role key.';
+      else if (typeof supabase === 'undefined' || typeof supabase.createClient !== 'function') S.configError = 'Supabase JavaScript library did not load. Check your internet connection or CDN access.';
+      else {
+        try { S.sb = supabase.createClient(CFG.SUPABASE_URL.trim(), CFG.SUPABASE_ANON_KEY.trim(), { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }); }
+        catch (e) { S.configError = 'Supabase could not initialize: ' + (e.message || e); S.sb = null; }
+      }
       addEventListener('online', () => S.syncNow(true)); addEventListener('offline', () => S.setState('offline'));
       document.addEventListener('visibilitychange', () => { if (!document.hidden) S.syncNow(); });
-      setInterval(() => S.syncNow(), 45000);
+      if (!S.timer) S.timer = setInterval(() => S.syncNow(), 45000);
+    },
+    async diagnose() {
+      if (!S.configured() || !S.sb) return { ok: false, message: S.configError || 'Supabase configuration is incomplete.' };
+      if (!S.online()) return { ok: false, message: 'This device is offline. Connect to the internet and retry.' };
+      try {
+        const { error: authError } = await S.sb.auth.getSession();
+        if (authError) return { ok: false, message: 'Supabase Auth check failed: ' + authError.message };
+        const { error: dbError } = await S.sb.from('farms').select('id').limit(1);
+        if (dbError) {
+          if (dbError.code === '42P01' || /does not exist|not found/i.test(dbError.message || '')) return { ok: false, message: 'Supabase is reachable, but the Farm Tracker SQL schema is missing. Run public/supabase/schema.sql in the SQL Editor.' };
+          if (dbError.code === '42501' || /permission|privilege|not allowed/i.test(dbError.message || '')) return { ok: false, message: 'Supabase is reachable, but database permissions are incomplete. Re-run the latest supabase/schema.sql.' };
+          return { ok: false, message: 'Database check failed: ' + dbError.message + (dbError.code ? ' (' + dbError.code + ')' : '') };
+        }
+        return { ok: true, message: 'Supabase Auth and database API are reachable. Sign-in can now be tested.' };
+      } catch (e) { return { ok: false, message: 'Could not reach Supabase: ' + (e.message || e) }; }
     },
     setState(s) {
       S.state = s; const n = $('#net');

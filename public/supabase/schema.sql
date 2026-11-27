@@ -184,12 +184,12 @@ begin
     end if;
   end if;
   if new.mother_id is not null then
-    select sex, species into m from animals where id = new.mother_id;
-    if not found or m.sex <> 'female' or m.species <> new.species then raise exception 'The mother must be a female of the same species'; end if;
+    select sex, species, farm_id into m from animals where id = new.mother_id;
+    if not found or m.sex <> 'female' or m.species <> new.species or m.farm_id <> new.farm_id then raise exception 'The mother must be a female of the same species in this farm'; end if;
   end if;
   if new.father_id is not null then
-    select sex, species into m from animals where id = new.father_id;
-    if not found or m.sex <> 'male' or m.species <> new.species then raise exception 'The father must be a male of the same species'; end if;
+    select sex, species, farm_id into m from animals where id = new.father_id;
+    if not found or m.sex <> 'male' or m.species <> new.species or m.farm_id <> new.farm_id then raise exception 'The father must be a male of the same species in this farm'; end if;
   end if;
   -- breed must belong to the species list (defaults, or the farm's own list in farms.settings.breeds)
   allowed := coalesce((select settings -> 'breeds' -> new.species from farms where id = new.farm_id),
@@ -280,6 +280,20 @@ end $$;
 drop policy if exists audit_select on audit_log;        create policy audit_select on audit_log for select using (is_member(farm_id));
 drop policy if exists ops_all on applied_ops;           create policy ops_all on applied_ops for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists devices_all on sync_metadata;     create policy devices_all on sync_metadata for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- PostgREST table/sequence privileges are separate from RLS. These explicit grants
+-- prevent fresh Supabase projects from failing with 401/403 despite correct policies.
+grant usage on schema public to anon, authenticated;
+grant select on farms to anon; -- RLS (farms_select) returns no farm rows to unauthenticated visitors
+grant select, update on profiles to authenticated;
+grant select, update on farms to authenticated;
+grant select, update on farm_members to authenticated;
+grant select on invites to authenticated;
+grant select, insert, update on animals, activities, activity_animals, breeding_records, tag_history to authenticated;
+grant select on audit_log to authenticated;
+grant select, insert, update on applied_ops, sync_metadata to authenticated;
+grant select on animal_relationships, treatments to authenticated;
+grant usage, select on sequence change_seq_seq to authenticated;
 
 -- ---------- create a farm (first owner) ----------
 create or replace function create_farm(p_name text) returns jsonb language plpgsql security definer set search_path = public as $$

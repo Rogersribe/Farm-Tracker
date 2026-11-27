@@ -1,10 +1,7 @@
 node_modules/
 .env
-.env.local
-.env.production
-.env.development.local
-.env.production.local
-
+.env.*
+!.env.example
 .DS_Store
-dist/
-.vercel/
+Thumbs.db
+*.log

@@ -34,10 +34,15 @@
   /* ---------- landing ---------- */
   function paintLanding() {
     $('#l-name').textContent = T('appName'); $('#l-slogan').textContent = T('slogan'); $('#l-login').textContent = T('login'); $('#l-demo').textContent = T('demo'); $('#l-quote').textContent = '"' + T('quote') + '"';
-    $('#l-chips').innerHTML = T('chips').map(c => `<span class="chip">${esc(c)}</span>`).join('');
-    $('#l-perks').innerHTML = T('perks').map(([ic, b, s]) => `<div class="perk"><i class="bi ${ic}"></i><div><b>${esc(b)}</b><span>${esc(s)}</span></div></div>`).join('');
-    const n = $('#l-notice'); n.hidden = Sync.configured(); n.textContent = 'Supabase is not set up yet. Try demo mode, or paste your Supabase URL and anon key into js/config.js (see the README).';
+    // UI collections are validated before rendering so a missing translation cannot
+    // turn a string into a .map() crash and prevent the entire app from starting.
+    const chips = Array.isArray(CFG.STR?.chips) ? CFG.STR.chips : ['Cattle', 'Goats', 'Farm records', 'Offline ready'];
+    const perks = Array.isArray(CFG.STR?.perks) ? CFG.STR.perks : [];
+    $('#l-chips').innerHTML = chips.map(c => `<span class="chip">${esc(c)}</span>`).join('');
+    $('#l-perks').innerHTML = perks.map(([ic, b, s]) => `<div class="perk"><i class="bi ${esc(ic)}"></i><div><b>${esc(b)}</b><span>${esc(s)}</span></div></div>`).join('');
+    const n = $('#l-notice'); n.hidden = Sync.configured(); { let host = ''; try { host = new URL(CFG.SUPABASE_URL).host; } catch (e) { } $('#l-proj').textContent = Sync.configured() ? 'Connected to ' + host : ''; } n.textContent = Sync.configured() ? 'Supabase client is configured. Use Test connection if sign-in or syncing is failing.' : (Sync.configError || 'Supabase is not configured. Check js/config.js and the README.');
   }
+  ACT.showpw = el => { const i = $('#l-pw'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.innerHTML = `<i class="bi ${show ? 'bi-eye-slash' : 'bi-eye'}"></i>`; };
   App.showLanding = (msg) => { $('#app').hidden = true; $('#lock').hidden = true; $('#landing').hidden = false; if (msg) { $('#l-err').textContent = msg; } paintLanding(); };
 
   /* ---------- password hash for offline unlock ---------- */
@@ -53,19 +58,38 @@
 
   /* ---------- login ---------- */
   FORM.login = async f => {
-    const fd = new FormData(f), email = fd.get('email').trim(), pw = fd.get('password'), err = $('#l-err'); err.textContent = '';
+    const fd = new FormData(f), email = fd.get('email').trim().toLowerCase(), pw = fd.get('password'), err = $('#l-err'); err.textContent = '';
     if (!Sync.configured()) { err.textContent = 'Supabase is not set up yet. Use demo mode for now.'; return; }
     if (!email || !pw) { err.textContent = 'Enter your email and password.'; return; }
     if (!Sync.online()) { err.textContent = 'You are offline. The first login on a device needs internet.'; return; }
     const btn = $('#l-go'); btn.disabled = true;
-    const { data, error } = await Sync.sb.auth.signInWithPassword({ email, password: pw }); btn.disabled = false;
-    if (error) { err.textContent = /invalid/i.test(error.message) ? 'That email or password is not right.' : error.message; return; }
-    localStorage.setItem('ft_pw_' + data.user.id, JSON.stringify(await hashPw(pw)));
-    await App.enter(data.user);
+    try {
+      const { data, error } = await Sync.sb.auth.signInWithPassword({ email, password: pw });
+      if (error) {
+        const bad = error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message || '');
+        err.textContent = bad ? 'That email or password is not right. Use the account created under Supabase Authentication > Users, not your Supabase dashboard password.'
+          : /api key|apikey/i.test(error.message || '') ? 'Invalid API key. Check the Project URL and publishable/anon key in js/config.js.'
+          : /not confirmed/i.test(error.message || '') ? 'Email not confirmed. In Supabase open Authentication > Users and confirm this user.'
+          : (error.message || 'Supabase sign-in failed');
+        err.textContent += ` (${error.code || error.status || 'error'})`;
+        return;
+      }
+      localStorage.setItem('ft_pw_' + data.user.id, JSON.stringify(await hashPw(pw)));
+      await App.enter(data.user);
+    } catch (e) {
+      err.textContent = 'Could not complete sign-in: ' + (e.message || e) + '. Check the connection and Supabase project settings.';
+    } finally { btn.disabled = false; }
+  };
+  ACT.testConnection = async el => {
+    const out = $('#l-err'); if (out) out.textContent = 'Checking Supabase Auth and database…';
+    const b = el; if (b) b.disabled = true;
+    try { const r = await Sync.diagnose(); if (out) out.textContent = r.message; }
+    finally { if (b) b.disabled = false; }
   };
   ACT.forgot = async () => {
     const email = ($('input[name=email]').value || '').trim(); if (!Sync.configured()) return toast('Supabase is not set up yet', 'warn'); if (!email) return toast('Type your email first, then tap Forgot password', 'warn');
-    await Sync.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); toast('If that email has an account, a reset link is on its way.');
+    try { const { error } = await Sync.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) return toast('Password reset failed: ' + error.message, 'err'); toast('If that email has an account, a reset link is on its way.'); }
+    catch (e) { toast('Password reset failed: ' + (e.message || e), 'err'); }
   };
   ACT.demo = () => App.startDemo();
 
@@ -142,7 +166,7 @@
   };
   FORM.unlock = async f => {
     const pw = new FormData(f).get('pw'), er = $('.err', f); er.textContent = ''; let ok = false;
-    if (Sync.online() && Sync.sb) { const { data, error } = await Sync.sb.auth.signInWithPassword({ email: L.user.email, password: pw }); ok = !error; if (ok) { localStorage.setItem('ft_verified', nowIso()); localStorage.setItem('ft_pw_' + L.user.id, JSON.stringify(await hashPw(pw))); } else if (/invalid/i.test(error.message)) { er.textContent = 'That password is not right.'; return; } }
+    if (Sync.online() && Sync.sb) { const { data, error } = await Sync.sb.auth.signInWithPassword({ email: L.user.email, password: pw }); ok = !error; if (ok) { localStorage.setItem('ft_verified', nowIso()); localStorage.setItem('ft_pw_' + L.user.id, JSON.stringify(await hashPw(pw))); } else if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) { er.textContent = 'That password is not right.'; return; } }
     if (!ok) { if (accessExpired()) { er.textContent = 'Offline access has expired. Connect to the internet to unlock.'; return; } ok = await checkPw(L.user.id, pw); if (!ok) { er.textContent = 'That password is not right.'; return; } }
     $('#lock').hidden = true; $('#lock').innerHTML = ''; App.armLock(); Sync.syncNow();
   };

@@ -7,26 +7,30 @@ Look and feel follow the Rice Miller Tracker design tokens (see "Design source" 
 ## Run it now (demo mode, no Supabase needed)
 
 ```bash
-cd farm-tracker
-npx serve public          # or: python3 -m http.server -d public 8080
+cd farm-tracker/public
+python -m http.server 8080
 ```
 
 Open the address shown, tap **Try demo mode**. You get a sample herd (cattle and goats, activities, pregnancies, a withdrawal period)
 stored only on that device. Settings > Data on this device > **Reset demo data** restores it.
-The page needs internet once to load the CDN libraries (they are cached for offline use by `sw.js`).
+The page needs internet once to load its pinned CDN libraries (they are cached for offline use by `sw.js`). For local testing, serve the `public/` directory over HTTP; `file://` breaks browser storage, service workers and auth redirects.
 
 ## Connect Supabase (real use)
 
 1. Create a project at supabase.com.
 2. **SQL Editor**: paste and run `supabase/schema.sql` (safe to re-run).
 3. **Authentication > Providers > Email**: keep it enabled, and turn **off** "Allow new users to sign up" (the owner invites staff).
-   **Authentication > URL Configuration**: set Site URL and add your deployed address to Redirect URLs.
+   **Authentication > URL Configuration**: set your production Site URL and add both `http://localhost:8080/**` (local testing) and your deployed HTTPS address to Redirect URLs.
 4. **Authentication > Users > Add user**: create the owner (email + password, tick "Auto confirm").
-5. Paste your **Project URL** and **anon public key** (Project settings > API) into `js/config.js`
-   (`SUPABASE_URL`, `SUPABASE_ANON_KEY`). Never paste the service-role key there.
-6. Deploy the invitation function (needed for the "Invite" button):
-   `supabase functions deploy invite-staff` (uses the service-role key on the server only).
-7. Log in as the owner. First login shows "Set up your farm" (calls `create_farm()`), then you are the owner.
+5. Paste your **Project URL** and **publishable key** (`sb_publishable_...`) or legacy **anon public key** from Project Settings > API into `js/config.js` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`). Never paste a `sb_secret_...` or `service_role` key into browser code.
+6. Deploy the invitation function (needed for the "Invite" button). Install the Supabase CLI, then run from the `farm-tracker/public` directory:
+   ```bash
+   supabase login
+   supabase link --project-ref eymodxkbjgagdmawqpki
+   supabase functions deploy invite-staff
+   ```
+   The Edge Function uses the service-role key only inside Supabase's server environment; never add it to `js/config.js` or commit it.
+7. Open `http://localhost:8080`, tap **Test connection**, and resolve any reported schema/permission issue. Then log in as the owner. First login shows "Set up your farm" (calls `create_farm()`), then you are the owner.
 
 ## Deploy
 

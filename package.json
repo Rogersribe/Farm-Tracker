@@ -1,5 +1,10 @@
 {
-  "devDependencies": {
-    "supabase": "^3.4.0"
+  "name": "farm-tracker",
+  "version": "1.0.3",
+  "private": true,
+  "description": "Offline-first cattle and goat farm management PWA",
+  "scripts": {
+    "test": "node public/tests/cases.js",
+    "check": "node --check public/js/helpers.js && node --check public/js/classify.js && node --check public/js/localdb.js && node --check public/js/sync.js && node --check public/js/data.js && node --check public/js/analytics.js && node --check public/js/views.js && node --check public/js/breeding.js && node --check public/js/manager.js && node --check public/js/app.js"
   }
 }

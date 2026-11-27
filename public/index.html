@@ -26,10 +26,12 @@
   <div class="logincard rise" style="--i:4">
     <div id="l-notice" class="notice" hidden></div>
     <form data-form="login" autocomplete="on" novalidate>
-      <label class="fld"><span class="lb">Email</span><input type="email" name="email" autocomplete="username" required inputmode="email"></label>
-      <label class="fld"><span class="lb">Password</span><input type="password" name="password" autocomplete="current-password" required><span class="err" id="l-err"></span></label>
+      <label class="fld"><span class="lb">Email</span><input type="email" name="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required inputmode="email"></label>
+      <label class="fld"><span class="lb">Password</span><span class="pwrow"><input type="password" name="password" id="l-pw" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required><button type="button" class="ib pwshow" data-act="showpw" aria-label="Show password"><i class="bi bi-eye"></i></button></span><span class="err" id="l-err"></span></label>
       <button class="btn primary block" type="submit" id="l-go"><span id="l-login"></span></button>
     </form>
+    <div class="row between mt"><button class="btn ghost small" data-act="testConnection" type="button">Test connection</button><span class="muted sm">Supabase diagnostics</span></div>
+    <p class="muted sm mt" id="l-proj"></p>
     <div class="row between mt"><button class="btn ghost small" data-act="forgot" type="button">Forgot password</button><button class="btn accent small" data-act="demo" type="button"><i class="bi bi-play-circle"></i><span id="l-demo"></span></button></div>
   </div>
   <div class="perks rise" style="--i:5" id="l-perks"></div>
@@ -73,7 +75,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.7/dist/dexie.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/helpers.js"></script>

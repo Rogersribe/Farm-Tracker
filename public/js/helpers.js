@@ -5,7 +5,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
-  const T = k => (CFG.STR[k] !== undefined ? CFG.STR[k] : k);
+  const T = k => {return window.CFG?.STR?.[k] ?? k;};
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- dates: stored as 'YYYY-MM-DD' (no time zone drift); "today" is East Africa Time ---- */
