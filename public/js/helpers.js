@@ -76,27 +76,61 @@
     });
   }
 
-  /* ---- images: compress on device (full ~100-250 KB, thumbnail ~320px) ---- */
-  async function compressImage(file, maxDim = 1280, maxKB = 240) {
-    const bmp = await createImageBitmap(file); const k = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    let q = .82, blob; do { blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); q -= .08; } while (blob.size > maxKB * 1024 && q > .35);
+  /* ---- images: processed on device ----
+     full  : upright, max 1600 px, gentle contrast/colour lift, under ~320 KB
+     thumb : square 360 px centred on the animal (slightly above middle, where heads usually are), under ~45 KB */
+  async function loadBitmap(file) {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { }
+    try { return await createImageBitmap(file); } catch (e) { }
+    const url = URL.createObjectURL(file);      // last resort (older Safari)
+    try { const img = new Image(); img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  }
+  const srcSize = b => ({ w: b.width || b.naturalWidth, h: b.height || b.naturalHeight });
+  async function compressImage(file, o = {}) {
+    const { max = 1600, maxKB = 320, square = 0, focusY = .4, enhance = true } = o;
+    const bmp = await loadBitmap(file), { w, h } = srcSize(bmp); if (!w || !h) throw new Error('Unreadable image');
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    let sx = 0, sy = 0, sw = w, sh = h;
+    if (square) { const side = Math.min(w, h); sw = sh = side; sx = (w - side) / 2; sy = (h - side) * focusY; c.width = c.height = Math.min(square, side); }
+    else { const k = Math.min(1, max / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k); }
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);          // PNG transparency would otherwise turn black
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    if (enhance && 'filter' in x) x.filter = 'contrast(1.04) saturate(1.08) brightness(1.02)';
+    x.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    let q = .88, blob;
+    do { blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); q -= .06; } while (blob && blob.size > maxKB * 1024 && q > .45);
+    if (!blob) throw new Error('Could not encode image');
     return blob;
   }
-  const makeImages = async file => ({ full: await compressImage(file, 1280, 240), thumb: await compressImage(file, 320, 30) });
+  const makeImages = async file => ({ full: await compressImage(file, { max: 1600, maxKB: 320 }), thumb: await compressImage(file, { square: 360, maxKB: 45 }) });
+  /* Blobs are stored as bytes + type: IndexedDB Blob storage is unreliable on some iPhones */
+  const packBlob = async b => (b instanceof Blob ? { type: b.type || 'image/jpeg', buf: await b.arrayBuffer() } : b);
+  const unpackBlob = v => (v && v.buf ? new Blob([v.buf], { type: v.type || 'image/jpeg' }) : v);
 
   /* ---- files ---- */
-  function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+  function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }
   const csvText = rows => rows.map(r => r.map(v => { v = v ?? ''; v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
   const normTag = t => String(t || '').trim().replace(/\s+/g, ' ').toUpperCase();
 
   /* ---- delegated events: modules register handlers in ACT / INP / CHG / FORM ---- */
   window.ACT = {}; window.INP = {}; window.CHG = {}; window.FORM = {};
-  document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && ACT[el.dataset.act]) { ACT[el.dataset.act](el, e); } });
-  document.addEventListener('input', e => { const el = e.target.closest('[data-inp]'); if (el && INP[el.dataset.inp]) INP[el.dataset.inp](el, e); });
-  document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && CHG[el.dataset.chg]) CHG[el.dataset.chg](el, e); });
-  document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (f && FORM[f.dataset.form]) { e.preventDefault(); FORM[f.dataset.form](f, e); } });
+  const dispatch = (fn, el, ev, label) => {
+    try {
+      const result = fn(el, ev);
+      if (result && typeof result.then === 'function') result.catch(err => {
+        console.error(`Farm Tracker ${label} failed`, err);
+        toast(`${label} failed: ${err && err.message ? err.message : 'Please try again.'}`, 'err');
+      });
+    } catch (err) {
+      console.error(`Farm Tracker ${label} failed`, err);
+      toast(`${label} failed: ${err && err.message ? err.message : 'Please try again.'}`, 'err');
+    }
+  };
+  document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && ACT[el.dataset.act]) dispatch(ACT[el.dataset.act], el, e, el.dataset.act); });
+  document.addEventListener('input', e => { const el = e.target.closest('[data-inp]'); if (el && INP[el.dataset.inp]) dispatch(INP[el.dataset.inp], el, e, el.dataset.inp); });
+  document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && CHG[el.dataset.chg]) dispatch(CHG[el.dataset.chg], el, e, el.dataset.chg); });
+  document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (f && FORM[f.dataset.form]) { e.preventDefault(); dispatch(FORM[f.dataset.form], f, e, f.dataset.form); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && stack.length) closeSheet(); });
   ACT.closeSheet = () => closeSheet();
 
@@ -106,5 +140,5 @@
   const opts = (arr, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + arr.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return `<option value="${esc(v)}" ${v == sel ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
   const empty = (ic, txt, btn = '') => `<div class="empty"><i class="bi ${ic}"></i><p>${esc(txt)}</p>${btn}</div>`;
 
-  Object.assign(window, { $, $$, esc, uuid, T, reduced, today, nowIso, addDays, addMonths, diffDays, fmtDate, fmtDT, monthLabel, fmt, money, cap, debounce, sleep, toast, sheet, closeSheet, closeAllSheets, confirmBox, countUp, compressImage, makeImages, download, csvText, normTag, pill, fld, opts, empty });
+  Object.assign(window, { $, $$, esc, uuid, T, reduced, today, nowIso, addDays, addMonths, diffDays, fmtDate, fmtDT, monthLabel, fmt, money, cap, debounce, sleep, toast, sheet, closeSheet, closeAllSheets, confirmBox, countUp, compressImage, makeImages, packBlob, unpackBlob, download, csvText, normTag, pill, fld, opts, empty });
 })();

@@ -163,8 +163,8 @@
         const a = await L.db.animals.get(p.id); if (!a || !a.image_path) continue;
         const up = (path, blob) => S.sb.storage.from('animal-photos').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
         try {
-          let r = await up(a.image_path, p.full); if (r.error) throw r.error;
-          r = await up(thumbPath(a.image_path), p.thumb); if (r.error) throw r.error;
+          let r = await up(a.image_path, unpackBlob(p.full)); if (r.error) throw r.error;
+          r = await up(thumbPath(a.image_path), unpackBlob(p.thumb)); if (r.error) throw r.error;
           await L.db.photos.update(p.id, { pending: false });
         } catch (e) { if (isNet(e)) throw e; S.note('Photo upload failed: ' + e.message); }   // never blocks the record itself
       }
@@ -214,12 +214,12 @@
   const Photos = {
     async url(id, kind = 'thumb') {
       const key = id + kind; if (cache.has(key)) return cache.get(key);
-      const rec = await L.db.photos.get(id); let blob = rec && rec[kind];
+      const rec = await L.db.photos.get(id); let blob = unpackBlob(rec && rec[kind]);
       if (!blob && S.sb && S.online() && !L.demo) {
         const a = await L.db.animals.get(id);
         if (a && a.image_path) {
           const { data } = await S.sb.storage.from('animal-photos').download(kind === 'thumb' ? thumbPath(a.image_path) : a.image_path);
-          if (data) { blob = data; await L.db.photos.put(Object.assign({}, rec || { id, pending: false }, { [kind]: data })); }
+          if (data) { blob = data; await L.db.photos.put(Object.assign({}, rec || { id, pending: false }, { [kind]: await packBlob(data) })); }
         }
       }
       if (!blob) return null; const u = URL.createObjectURL(blob); cache.set(key, u); return u;

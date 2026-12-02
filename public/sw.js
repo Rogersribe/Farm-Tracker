@@ -1,12 +1,11 @@
 /* Farm Tracker service worker: caches the app shell, the CDN libraries and the icon font.
    App files: network first (cache when offline). CDN files: cache first. Falls back to index.html when offline.
    Farm RECORDS are never cached here. They live in IndexedDB (js/localdb.js). */
-const CACHE = 'farm-tracker-v1.0.4';
-const SHELL = ['./', 'index.html', 'manifest.json', 'assets/icon.svg', 'css/style.css', 'css/motion.css',
-  'js/config.js', 'js/helpers.js', 'js/classify.js', 'js/localdb.js', 'js/sync.js', 'js/data.js', 'js/analytics.js', 'js/views.js', 'js/breeding.js', 'js/manager.js', 'js/app.js'];
+const CACHE = 'farm-tracker-v1.0.8';
+const V = '1.0.8';      // keep in step with the ?v= on the files in index.html and CFG.VERSION
+const SHELL = ['./', 'index.html', 'manifest.json', 'assets/icon.svg'].concat(
+  ['css/style.css', 'css/motion.css', 'css/icons.css', 'js/config.js', 'js/helpers.js', 'js/classify.js', 'js/localdb.js', 'js/sync.js', 'js/data.js', 'js/analytics.js', 'js/views.js', 'js/breeding.js', 'js/manager.js', 'js/app.js'].map(f => f + '?v=' + V));
 const CDN = [
-  'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
   'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js',
@@ -29,7 +28,7 @@ self.addEventListener('fetch', e => {
     const c = await caches.open(CACHE);
     if (u.origin === location.origin) {            // the app's own files: network first, so a new deployment or an edited config.js is used at once; cache when offline
       try {
-        const res = await Promise.race([fetch(r), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+        const res = await Promise.race([fetch(r), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
         if (res && res.ok) c.put(r, res.clone()); return res;
       } catch (err) {
         const hit = await c.match(r); if (hit) return hit;

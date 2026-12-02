@@ -138,3 +138,18 @@ Run the checklist above on your Supabase project and a real phone before using i
 
 The Rice Miller Tracker zip was named in the brief but was not attached when this was built. The design system, patterns and motion were rebuilt from the
 tokens and the numbered list in the brief (colours, radius, floating dock, sheets, toasts, count-up, insight card, keyframes and timings). Compare against the zip and adjust `css/style.css` / `css/motion.css` where they differ.
+
+## Changelog 1.0.5
+
+- **Fixed: dashboard charts blank / app failing to start.** `js/config.js` was missing `palette`, `activityTypes`, `reminders`, `sensitive`, `vaccines` and many UI strings (`saved`, `tagReq`, `emptyAnimals` ...). Restored. Charts now also show "No records to show yet" when empty, and fill their boxes correctly.
+- **Fixed: photo "saved" but not shown.** Saving could run before the chosen photo finished processing; the form now waits. Photos are stored as raw bytes (safer on iPhones). The camera-only `capture` attribute was removed: you can now **Take photo** or **Choose from gallery**.
+- **New: tap the animal photo on its profile to open it full screen** (tap to zoom, tap outside or Esc to close).
+- **Better images:** upright orientation, white background for PNGs, gentle contrast/colour lift, full image up to 1600 px, square 360 px thumbnails centred on the animal.
+
+## Changelog 1.0.7 (Android)
+
+- **Charts no longer depend on Chart.js or a download.** The dashboard now draws its own SVG charts (donuts with counts beside each label, bars, age classes), so they appear on every phone, online or offline.
+- **Icons are bundled** (`css/icons.css`, Bootstrap Icons, MIT licence) instead of loaded from a CDN, so buttons never go blank on a slow or blocked connection.
+- **Photo viewer rebuilt for touch:** tap to zoom, scroll to pan, the Android Back button or X closes it.
+- **Stale-file protection:** local files carry `?v=1.0.7` and the service worker waits up to 12 s for the network, so a phone no longer mixes old and new files. When you change files, bump the version in `index.html`, `sw.js` (`V` and `CACHE`) and `js/config.js`.
+- Profile action buttons are a tidy 2-column grid on phones.

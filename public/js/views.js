@@ -10,7 +10,9 @@
   const seg = (items, cur, act) => `<div class="seg" role="tablist">${items.map(([v, l, c]) => `<button role="tab" aria-selected="${v === cur}" class="${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${c ? `<span class="dotc" style="background:${c}"></span>` : ''}${esc(l)}</button>`).join('')}</div>`;
   const modeSeg = () => seg([['overall', T('overall'), '#272727'], ['cattle', 'Cattle', spColor('cattle')], ['goat', 'Goats', spColor('goat')]], S.mode, 'mode');
   const pendBadge = id => L.demo ? '' : D.isPending(id) ? '<span class="pend"><i class="bi bi-clock"></i>Pending</span>' : (Sync.justSynced.has(id) ? '<span class="tick pop" title="Saved to cloud"><i class="bi bi-cloud-check-fill"></i></span>' : '');
-  const thumb = (a, lg) => `<div class="thumb ${lg ? 'lg' : ''}"><i class="bi bi-tag-fill"></i><img data-photo="${a.id}" data-kind="${lg ? 'full' : 'thumb'}" alt=""></div>`;
+  const thumb = (a, lg) => lg
+    ? `<button type="button" class="thumb lg zoomable" data-act="viewPhoto" data-id="${a.id}" aria-label="View photo of ${esc(a.tag_number)} full screen"><i class="bi bi-tag-fill"></i><img data-photo="${a.id}" data-kind="full" alt="Photo of ${esc(a.tag_number)}"><span class="zoom-ic"><i class="bi bi-arrows-fullscreen"></i></span></button>`
+    : `<div class="thumb"><i class="bi bi-tag-fill"></i><img data-photo="${a.id}" data-kind="thumb" alt=""></div>`;
   const statusPill = a => a.status === 'active' ? '' : pill(cap(a.status), 'red', 'bi-archive');
   const clsPill = a => { const c = D.cls(a); return pill(c.label, a.species); };
   const naturalSort = (a, b) => a.tag_normalised.localeCompare(b.tag_normalised, undefined, { numeric: true });
@@ -47,7 +49,12 @@
       <div class="card"><h3>Population movement, last 12 months</h3><div class="chart tall"><canvas id="ch-trend" role="img" aria-label="Births, purchases, sales and losses"></canvas></div></div>
       <div class="card"><h3>Completed activities per month</h3><div class="chart"><canvas id="ch-acts" role="img" aria-label="Activities per month"></canvas></div></div>
       <div class="card"><h3>Recently updated</h3>${s.recentRecords.map(a => `<button class="item" data-act="open" data-id="${a.id}"><span class="ico ink"><i class="bi bi-tag"></i></span><span class="tx"><b>${esc(a.tag_number)} ${pendBadge(a.id)}</b><span>${esc(a.breed)}, ${D.cls(a).label}, updated ${fmtDT(a.updated_at)}</span></span><i class="bi bi-chevron-right"></i></button>`).join('')}</div>`;
-    countUp(root); A.draw(m, root);
+    countUp(root);
+    // Wait until the visible view has completed layout before inserting SVGs.
+    // This avoids blank/zero-sized chart paints on slower Android devices.
+    requestAnimationFrame(() => {
+      if (root.classList.contains('on') && root.isConnected) A.draw(m, root);
+    });
   };
   ACT.mode = el => { S.mode = el.dataset.v; S.page = 1; S.f.cls = ''; S.f.breed = ''; V.render[S.view] && V.render[S.view](); };
   ACT.alertGo = el => { const g = el.dataset.go; if (el.dataset.aid) { S.actView = 'list'; } App.go(g); };
@@ -101,7 +108,7 @@
     const c = D.cls(a), w = D.withdrawalEnd(a.id), wts = D.weights(a.id), adg = D.adg(a.id);
     root.innerHTML = `<button class="back" data-act="nav" data-v="animals"><i class="bi bi-arrow-left"></i>Animals</button>
       <div class="prof rise">${thumb(a, true)}<div><h2>${esc(a.tag_number)} ${pendBadge(a.id)}</h2><div class="row gap wrap">${pill(c.label, a.species)}${statusPill(a)}${a.castrated ? pill('Castrated', '') : ''}</div><p class="muted" style="margin:.3rem 0 0">${esc(a.breed)}, ${cap(a.sex)}, ${D.age(a)}</p></div></div>
-      <div class="row gap wrap mb rise" style="--i:1">
+      <div class="row gap wrap mb rise acts" style="--i:1">
         ${D.can('edit_animals') ? `<button class="btn ghost small" data-act="edit" data-id="${a.id}"><i class="bi bi-pencil"></i>Edit</button>` : ''}
         ${a.status === 'active' && a.sex === 'female' && D.can('edit_animals') ? `<button class="btn accent small" data-act="addChild" data-id="${a.id}"><i class="bi bi-plus-lg"></i>Add offspring</button>` : ''}
         ${a.status === 'active' && D.can('record_health') ? `<button class="btn ghost small" data-act="actFor" data-id="${a.id}"><i class="bi bi-shield-plus"></i>Record activity</button>` : ''}
@@ -169,10 +176,53 @@
     closeSheet(); toast(T('saved')); App.go('animals');
   };
 
+  /* ---------- FULL-SCREEN PHOTO VIEWER ---------- */
+  let pvOpen = false, pvSwallow = false;
+  addEventListener('popstate', e => {                  // Android Back closes the photo instead of leaving the screen (registered before app.js, so it runs first)
+    if (pvSwallow) { pvSwallow = false; e.stopImmediatePropagation(); return; }
+    if (pvOpen) { e.stopImmediatePropagation(); const el = $('#photoview'); if (el) el._close(true); }
+  });
+  V.lightbox = (url, caption) => {
+    const old = $('#photoview'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'photoview'; el.className = 'pv'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', caption || 'Photo');
+    el.innerHTML = `<button class="pv-x" type="button" aria-label="Close photo"><i class="bi bi-x-lg"></i></button><div class="pv-stage"><img alt="${esc(caption || 'Animal photo')}" draggable="false"></div><div class="pv-cap">${esc(caption || '')}<small>Tap the photo to zoom in. Tap outside to close.</small></div>`;
+    document.body.appendChild(el); document.body.classList.add('pv-open');
+    const stage = $('.pv-stage', el), img = $('img', el); img.src = url; let zoomed = false;
+    history.pushState({ pv: 1 }, '', location.href); pvOpen = true;
+    const key = e => { if (e.key === 'Escape') close(false); };
+    function close(fromPop) {
+      if (!pvOpen) return; pvOpen = false; document.removeEventListener('keydown', key); document.body.classList.remove('pv-open'); el.classList.add('out'); setTimeout(() => el.remove(), 200);
+      if (!fromPop) { pvSwallow = true; history.back(); }
+    }
+    el._close = close; document.addEventListener('keydown', key);
+    const zoom = (cx, cy) => {
+      const r = img.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+      zoomed = !zoomed; stage.classList.toggle('zoomed', zoomed);
+      if (zoomed) {
+        const w = Math.min(r.width * 2.4, 4000); img.style.width = w + 'px'; img.style.height = 'auto'; img.style.maxWidth = 'none'; img.style.maxHeight = 'none';
+        const nr = img.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+        stage.scrollLeft = Math.max(0, fx * nr.width - sr.width / 2); stage.scrollTop = Math.max(0, fy * nr.height - sr.height / 2);
+      } else { img.removeAttribute('style'); stage.scrollLeft = stage.scrollTop = 0; }
+    };
+    el.addEventListener('click', e => {
+      if (e.target.closest('.pv-x')) return close(false);
+      if (e.target === img) return zoom(e.clientX, e.clientY);
+      if (!zoomed) close(false);                       // tap on the dark area closes; while zoomed it only pans
+    });
+    $('.pv-x', el).focus();
+  };
+  ACT.viewPhoto = async el => {
+    const id = el.dataset.id, a = ST.byId.get(id); if (!a) return;
+    const url = await Photos.url(id, 'full');
+    if (url) return V.lightbox(url, `${a.tag_number}, ${a.breed}`);
+    if (D.can('edit_animals')) { toast('No photo yet. Add one to see it full screen.', 'ok'); return ACT.edit({ dataset: { id } }); }
+    toast('This animal has no photo yet', 'warn');
+  };
+
   window.V = V;
 
   /* ---------- EDIT ANIMAL ---------- */
-  let editImgs = null;
+  let editImgs = null, editBusy = null;
   ACT.edit = el => {
     const a = ST.byId.get(el.dataset.id); editImgs = null; if (!a) return;
     const moms = ST.animals.filter(x => x.species === a.species && x.sex === 'female' && x.id !== a.id), dads = ST.animals.filter(x => x.species === a.species && x.sex === 'male' && x.id !== a.id);
@@ -182,12 +232,24 @@
       <div class="two">${fld('Date of birth', `<input type="date" name="dob" value="${a.date_of_birth || ''}" max="${today()}">`)}<label class="switch"><input type="checkbox" name="est" ${a.age_is_estimated ? 'checked' : ''}>Date is an estimate</label></div>
       <div class="two">${fld('Mother', `<select name="mother">${opts(moms.map(m => [m.id, m.tag_number]), a.mother_id, 'Unknown')}</select>`)}${fld('Father', `<select name="father">${opts(dads.map(m => [m.id, m.tag_number]), a.father_id, 'Unknown')}</select>`)}</div>
       ${fld('Notes', `<textarea name="notes">${esc(a.notes || '')}</textarea>`)}
-      <label class="btn ghost small"><i class="bi bi-camera"></i>Change photo<input type="file" accept="image/*" capture="environment" hidden data-chg="editPhoto"></label><span id="ed-ph" class="muted sm"></span>
+      <div class="photo-pick"><div class="thumb lg" id="edthumb"><i class="bi bi-camera"></i><img id="edimg" data-photo="${a.id}" data-kind="thumb" alt=""></div><div class="col" style="gap:.4rem;align-items:flex-start">
+        <label class="btn ghost small file-trigger"><i class="bi bi-camera"></i>Take photo<input type="file" accept="image/*" capture="environment" data-chg="editPhoto" aria-label="Take animal photo"></label>
+        <label class="btn ghost small file-trigger"><i class="bi bi-images"></i>Choose from gallery<input type="file" accept="image/*" data-chg="editPhoto" aria-label="Choose animal photo from gallery"></label>
+        <span id="ed-ph" class="muted sm"></span></div></div>
       <p class="muted sm mt">Changing sex, date of birth, tag or parents affects the animal's class and history. Other devices will ask for a deliberate choice if they changed the same field.</p>
       <div class="row end gap"><button type="button" class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" type="submit">Save changes</button></div></form>`, { title: `Edit ${a.tag_number}` });
+    editBusy = null; Photos.hydrate($('#sheets'));
   };
-  CHG.editPhoto = async el => { if (el.files[0]) { editImgs = await makeImages(el.files[0]); $('#ed-ph').textContent = ' Photo ready'; } };
+  CHG.editPhoto = el => {
+    const f = el.files[0]; if (!f) return; const say = t => { const n = $('#ed-ph'); if (n) n.textContent = t; };
+    editImgs = null; say('Preparing photo...');
+    editBusy = makeImages(f).then(imgs => {
+      editImgs = imgs; const im = $('#edimg'); if (im) { im.src = URL.createObjectURL(imgs.thumb); im.classList.add('on'); } say('Photo ready. Tap Save changes.');
+    }).catch(() => { say('That photo could not be read. Try another.'); toast('That photo could not be read', 'err'); }).finally(() => { editBusy = null; });
+    el.value = '';
+  };
   FORM.edit = async f => {
+    if (editBusy) { const b = $('button[type=submit]', f); if (b) b.disabled = true; await editBusy; if (b) b.disabled = false; }   // never save before the chosen photo is ready
     const a = ST.byId.get(f.dataset.id), fd = new FormData(f), tag = fd.get('tag').trim();
     if (!tag) return toast(T('tagReq'), 'warn'); if (D.tagTaken(tag, a.id)) return toast(T('tagDup'), 'warn');
     const dob = fd.get('dob') || null; if (dob && dob > today()) return toast(T('dobFuture'), 'warn');
@@ -212,7 +274,7 @@
     $('#v-add').innerHTML = `<div class="head rise"><h2 style="margin:0">Add ${sp === 'cattle' ? 'a cow' : 'a goat'}</h2>${seg([['cattle', 'Cow', spColor('cattle')], ['goat', 'Goat', spColor('goat')]], sp, 'addSp')}</div>
       ${V.add.restored ? `<div class="notice">Your unfinished entry was restored. <a href="#" data-act="addClear">Start fresh</a></div>` : ''}
       <form id="addf" class="card rise" data-sp="${sp}" data-form="add" data-inp="addIn" data-chg="addChg" novalidate style="--i:1">
-        <div class="photo-pick"><div class="thumb lg" id="addthumb"><i class="bi bi-camera"></i><img alt="" id="addimg"></div><div><label class="btn ghost small"><i class="bi bi-camera"></i>Add photo (optional)<input type="file" accept="image/*" capture="environment" hidden data-chg="addPhoto"></label><p class="muted sm" style="margin:.4rem 0 0">Photos are compressed on this device.</p></div></div>
+        <div class="photo-pick"><div class="thumb lg" id="addthumb"><i class="bi bi-camera"></i><img alt="" id="addimg"></div><div class="col" style="gap:.4rem;align-items:flex-start"><label class="btn ghost small file-trigger"><i class="bi bi-camera"></i>Take photo<input type="file" accept="image/*" capture="environment" data-chg="addPhoto" aria-label="Take animal photo"></label><label class="btn ghost small file-trigger"><i class="bi bi-images"></i>Choose from gallery<input type="file" accept="image/*" data-chg="addPhoto" aria-label="Choose animal photo from gallery"></label><span class="muted sm" id="add-ph">Optional. Photos are resized and tidied on this device.</span></div></div>
         ${fld('Ear tag number', `<input type="text" name="tag" value="${esc(d.tag || '')}" autocapitalize="characters" autocomplete="off" placeholder="${sp === 'cattle' ? 'COW-001' : 'GOAT-001'}" required>`, '', 'tag')}
         ${fld('Sex', `<div class="choice">${radio('sex', 'female', 'Female', d.sex)}${radio('sex', 'male', 'Male', d.sex)}</div>`, '', 'sex')}
         ${fld('Breed', `<select name="breed" required>${opts(D.breeds(sp), d.breed, 'Choose a breed')}</select>`, '', 'breed')}
@@ -253,11 +315,17 @@
   };
   ACT.addSp = el => { const d = V.capture(); if (d.species === el.dataset.v) return; d.species = el.dataset.v; d.breed = ''; d.mother = ''; d.father = ''; V.add.keep = d; V.addForm(d); };
   ACT.addClear = () => { localStorage.removeItem(DRAFT); V.add.keep = null; V.add.imgs = null; V.add.restored = false; V.add.touched = new Set(); V.addForm({ species: 'cattle', sex: '', breed: '', origin: 'born_on_farm', mode: 'dob', tag: '' }); };
-  CHG.addPhoto = async el => {
-    const f = el.files[0]; if (!f) return; try { V.add.imgs = await makeImages(f); V.add.url = URL.createObjectURL(V.add.imgs.thumb); const im = $('#addimg'); im.src = V.add.url; im.classList.add('on'); } catch (e) { toast('That photo could not be read', 'err'); }
+  CHG.addPhoto = el => {
+    const f = el.files[0]; if (!f) return; const say = t => { const n = $('#add-ph'); if (n) n.textContent = t; };
+    say('Preparing photo...'); V.add.imgs = null;
+    V.add.busy = makeImages(f).then(imgs => {
+      V.add.imgs = imgs; V.add.url = URL.createObjectURL(imgs.thumb); const im = $('#addimg'); if (im) { im.src = V.add.url; im.classList.add('on'); } say('Photo ready.');
+    }).catch(() => { say('That photo could not be read. Try another.'); toast('That photo could not be read', 'err'); }).finally(() => { V.add.busy = null; });
+    el.value = '';
   };
   FORM.add = async (f, ev) => {
     const more = ev.submitter && ev.submitter.dataset.more === '1';
+    if (V.add.busy) await V.add.busy;                       // wait for the chosen photo to finish processing
     ['tag', 'sex', 'breed', 'dob', 'acquired', 'mother'].forEach(k => V.add.touched.add(k));
     const { e, d, dob } = V.addCheck(true); const first = Object.keys(e)[0]; if (first) { const el = $(`[data-fld="${first}"]`, f); el && el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); return toast(e[first], 'warn'); }
     const btn = $('button[type=submit]:not([data-more])', f); btn.disabled = true;

@@ -39,24 +39,55 @@
   };
   A.actsPerMonth = mode => { const ms = months(6), c = ms.map(() => 0); ST.acts.filter(a => a.status === 'completed' && D.actAnimals(a.id).some(x => inMode(x, mode))).forEach(a => { const i = ms.indexOf(a.date.slice(0, 7)); if (i >= 0) c[i]++; }); return { ms, c }; };
 
-  /* ---------- charts (Chart.js 4) ---------- */
-  A.destroy = () => { Object.values(A.charts).forEach(c => c.destroy()); A.charts = {}; };
+  /* ---------- charts: built-in SVG/HTML (no library, no download, works offline on every phone) ---------- */
+  A.destroy = () => { A.charts = {}; };
+  const nice = max => { const step = Math.max(1, Math.ceil(max / 4)); return { step, top: step * Math.ceil(max / step) }; };
+  const legendRow = items => `<div class="lg-row">${items.map(([l, c]) => `<span><i class="dotc" style="background:${c}"></i>${esc(l)}</span>`).join('')}</div>`;
+  const place = (root, id, html, label) => {
+    const old = $('#' + id, root); if (!old) return;
+    const box = old.closest('.chart'); if (box) box.style.height = 'auto';
+    const d = document.createElement('div'); d.id = id; d.className = 'svgchart'; d.setAttribute('role', 'img'); d.setAttribute('aria-label', label); d.innerHTML = html; old.replaceWith(d);
+  };
+  const donut = (labels, data, colors) => {
+    const total = data.reduce((a, b) => a + b, 0), R = 50, C = 2 * Math.PI * R; let off = 0, arcs = '';
+    if (total > 0) data.forEach((v, i) => { if (!v) return; const len = v / total * C; arcs += `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${colors[i]}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 70 70)"><title>${esc(labels[i])}: ${v}</title></circle>`; off += len; });
+    else arcs = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="#E6DECC" stroke-width="22"/>`;
+    return `<div class="dn"><svg viewBox="0 0 140 140" class="dn-svg" aria-hidden="true">${arcs}<text x="70" y="72" text-anchor="middle" class="dn-n">${total}</text><text x="70" y="90" text-anchor="middle" class="dn-s">total</text></svg>
+      <ul class="dn-lg">${labels.map((l, i) => `<li><i class="dotc" style="background:${colors[i]}"></i><span class="lg-l">${esc(l)}</span><b>${data[i]}</b></li>`).join('')}</ul></div>`;
+  };
+  /* vertical bars; stacked when several series. series: [{label,color,data}] */
+  const bars = (labels, series, h = 190) => {
+    const W = 340, L = 28, R = 6, T = 16, B = 24, n = labels.length, tot = labels.map((_, i) => series.reduce((a, x) => a + (x.data[i] || 0), 0));
+    const max = Math.max(...tot, 0); if (!max) return '<p class="muted nodata">No records to show yet</p>';
+    const { step, top } = nice(max), ih = h - T - B, band = (W - L - R) / n, bw = Math.min(26, band * .66), y = v => T + ih - (v / top) * ih;
+    let g = '', k = 0; for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 5}" y="${y(v) + 3}" text-anchor="end" class="ax">${v}</text>`;
+    const skip = n > 8 ? 2 : 1;
+    labels.forEach((lb, i) => {
+      const cx = L + band * i + band / 2; let acc = 0;
+      series.forEach(sr => { const v = sr.data[i] || 0; if (!v) return; const y1 = y(acc + v), y0 = y(acc); g += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y0 - y1).toFixed(1)}" rx="3" fill="${sr.color}"><title>${esc(lb)} - ${esc(sr.label)}: ${v}</title></rect>`; acc += v; });
+      if (tot[i]) g += `<text x="${cx.toFixed(1)}" y="${(y(tot[i]) - 4).toFixed(1)}" text-anchor="middle" class="ax val">${tot[i]}</text>`;
+      if (i % skip === (n - 1) % skip) g += `<text x="${cx.toFixed(1)}" y="${h - 7}" text-anchor="middle" class="ax">${esc(lb)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${h}" class="bar-svg" aria-hidden="true">${g}</svg>` + (series.length > 1 ? legendRow(series.map(x => [x.label, x.color])) : '');
+  };
+  /* horizontal bars for age classes (long names read better sideways) */
+  const hbars = (labels, series) => {
+    const tot = labels.map((_, i) => series.reduce((a, x) => a + (x.data[i] || 0), 0)), max = Math.max(...tot, 0); if (!max) return '<p class="muted nodata">No records to show yet</p>';
+    return `<div class="hb">${labels.map((l, i) => `<div class="hb-r"><span class="hb-l">${esc(l)}</span><span class="hb-t">${series.map(sr => sr.data[i] ? `<i style="width:${(sr.data[i] / max * 100).toFixed(1)}%;background:${sr.color}" title="${esc(sr.label)}: ${sr.data[i]}"></i>` : '').join('')}</span><b>${tot[i]}</b></div>`).join('')}</div>` + (series.length > 1 ? legendRow(series.map(x => [x.label, x.color])) : '');
+  };
   A.draw = (mode, root) => {
-    if (typeof Chart === 'undefined') { $$('canvas', root).forEach(c => c.replaceWith(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Charts need the Chart.js library. Connect once to load it.' }))); return; }
-    A.destroy();
-    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = '#5f5b50'; Chart.defaults.animation = reduced() ? false : { duration: 600 };
-    const s = A.stats(mode), P = CFG.palette, mk = (id, cfg) => { const el = $('#' + id, root); if (el) A.charts[id] = new Chart(el, cfg); };
-    const donut = (labels, data, colors) => ({ type: 'doughnut', data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0 }] }, options: { cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, usePointStyle: true } } } } });
-    mk('ch-sex', donut(['Female', 'Male'], [s.female, s.male], [P[1], P[0]]));
-    const keys = []; const sps = mode === 'overall' ? ['cattle', 'goat'] : [mode];
-    sps.forEach(sp => LABEL && ORDER[sp].forEach(k => { if (s.classes[sp + ':' + k]) keys.push(sp + ':' + k); }));
+    A.destroy(); const s = A.stats(mode), P = CFG.palette;
+    const safe = (id, label, f) => { try { place(root, id, f(), label); } catch (e) { console.error('Chart ' + id + ' failed', e); place(root, id, '<p class="muted nodata">This chart could not be drawn.</p>', label); } };
+    safe('ch-sex', 'Sex split', () => donut(['Female', 'Male'], [s.female, s.male], [P[1], P[0]]));
+    const sps = mode === 'overall' ? ['cattle', 'goat'] : [mode], keys = [];
+    sps.forEach(sp => ORDER[sp].forEach(k => { if (s.classes[sp + ':' + k]) keys.push(sp + ':' + k); }));
     const cl = [...new Set(keys.map(k => k.split(':')[1]))];
-    mk('ch-age', { type: 'bar', data: { labels: cl.map(k => LABEL[k]), datasets: sps.map(sp => ({ label: CFG.species[sp].label, data: cl.map(k => s.classes[sp + ':' + k] || 0), backgroundColor: CFG.species[sp].color, borderWidth: 0, borderRadius: 6 })) }, options: { scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: sps.length > 1, position: 'bottom' } } } });
-    const bl = Object.keys(s.breeds); mk('ch-breed', donut(bl, bl.map(b => s.breeds[b]), bl.map((_, i) => P[(i + 1) % P.length])));
+    safe('ch-age', 'Age classes', () => hbars(cl.map(k => LABEL[k]), sps.map(sp => ({ label: CFG.species[sp].label, color: CFG.species[sp].color, data: cl.map(k => s.classes[sp + ':' + k] || 0) }))));
+    const bl = Object.keys(s.breeds); safe('ch-breed', 'Breeds', () => donut(bl, bl.map(b => s.breeds[b]), bl.map((_, i) => P[(i + 1) % P.length])));
     const tr = A.trend(mode);
-    mk('ch-trend', { type: 'bar', data: { labels: tr.ms.map(monthLabel), datasets: [['Born', tr.born, P[6]], ['Purchased', tr.bought, P[1]], ['Sold', tr.sold, P[4]], ['Lost', tr.lost, P[5]]].map(([l, d, c]) => ({ label: l, data: d, backgroundColor: c, borderWidth: 0, borderRadius: 4 })) }, options: { scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, usePointStyle: true } } } } });
-    mk('ch-vax', donut(['Vaccinated in last 12 months', 'Not recently', 'Never vaccinated'], [s.vaccinated, s.notRecent, s.never], [P[6], P[4], P[5]]));
-    const ap = A.actsPerMonth(mode); mk('ch-acts', { type: 'bar', data: { labels: ap.ms.map(monthLabel), datasets: [{ label: 'Completed activities', data: ap.c, backgroundColor: P[0], borderWidth: 0, borderRadius: 6 }] }, options: { scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } } });
+    safe('ch-trend', 'Births, purchases, sales and losses', () => bars(tr.ms.map(monthLabel), [{ label: 'Born', color: P[6], data: tr.born }, { label: 'Purchased', color: P[1], data: tr.bought }, { label: 'Sold', color: P[4], data: tr.sold }, { label: 'Lost', color: P[5], data: tr.lost }], 210));
+    safe('ch-vax', 'Vaccination coverage', () => donut(['Vaccinated (12 mo)', 'Not recent', 'Never'], [s.vaccinated, s.notRecent, s.never], [P[6], P[4], P[5]]));
+    const ap = A.actsPerMonth(mode); safe('ch-acts', 'Activities per month', () => bars(ap.ms.map(monthLabel), [{ label: 'Completed activities', color: P[1], data: ap.c }], 190));
   };
 
   /* ---------- reports ---------- */
@@ -92,11 +123,34 @@
   CHG.repRange = () => A.openReport(A.cur.id, { from: $('#rp-from').value, to: $('#rp-to').value });
   const fname = ext => `${A.cur.title.replace(/\W+/g, '_')}_${today()}.${ext}`;
   ACT.repPdf = async () => {
-    if (typeof html2pdf === 'undefined') return toast('PDF export needs the html2pdf library. Connect once to load it.', 'warn');
-    toast('Preparing PDF', 'ok'); await html2pdf().set({ margin: 8, filename: fname('pdf'), jsPDF: { unit: 'mm', format: 'a4', orientation: A.cur.r.cols.length > 6 ? 'landscape' : 'portrait' }, html2canvas: { scale: 2 } }).from($('#repdoc')).save();
+    if (typeof html2pdf === 'undefined') return toast('PDF export needs the PDF library. Connect once to load it, then retry.', 'warn');
+    const target = $('#repdoc'); if (!target) return toast('The report is no longer open. Reopen it and retry.', 'warn');
+    try {
+      toast('Preparing PDF', 'ok');
+      await html2pdf().set({
+        margin: 8, filename: fname('pdf'),
+        jsPDF: { unit: 'mm', format: 'a4', orientation: A.cur.r.cols.length > 6 ? 'landscape' : 'portrait' },
+        html2canvas: { scale: Math.min(2, (window.devicePixelRatio || 1) * 0.75), useCORS: true, scrollY: 0 },
+        pagebreak: { mode: ['css', 'legacy'] }
+      }).from(target).save();
+    } catch (e) {
+      console.error('PDF export failed', e);
+      toast('PDF could not be created on this device. Try CSV, or use a desktop browser.', 'err');
+    }
   };
   ACT.repCsv = () => download(fname('csv'), new Blob(['\ufeff' + csvText([A.cur.r.cols, ...A.cur.r.rows])], { type: 'text/csv' }));
-  ACT.repXlsx = () => { if (typeof XLSX === 'undefined') return toast('Excel export needs the SheetJS library. Connect once to load it.', 'warn'); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([A.cur.r.cols, ...A.cur.r.rows]), A.cur.title.slice(0, 30)); XLSX.writeFile(wb, fname('xlsx')); };
+  ACT.repXlsx = () => {
+    if (typeof XLSX === 'undefined') return toast('Excel export needs the spreadsheet library. Connect once to load it, then retry.', 'warn');
+    try {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([A.cur.r.cols, ...A.cur.r.rows]), A.cur.title.slice(0, 30));
+      const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      download(fname('xlsx'), new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    } catch (e) {
+      console.error('Excel export failed', e);
+      toast('Excel export failed on this device. Try CSV instead.', 'err');
+    }
+  };
 
   A.animalReport = id => {
     const a = ST.byId.get(id); if (!a) return; const c = D.cls(a), w = D.weights(id), v = D.eventsFor(id).filter(e => e.act.status === 'completed');

@@ -71,7 +71,7 @@
     softDelete: (tbl, id) => L.update(tbl, id, { deleted_at: nowIso() }),
 
     /* Photos live in their own store; the upload queue is photos where pending = true */
-    async savePhoto(animalId, full, thumb) { await L.db.photos.put({ id: animalId, full, thumb, pending: !L.demo }); },
+    async savePhoto(animalId, full, thumb) { await L.db.photos.put({ id: animalId, full: await packBlob(full), thumb: await packBlob(thumb), pending: !L.demo }); },
 
     async wipe() { const n = L.db.name; L.db.close(); await Dexie.delete(n); L.db = null; }
   };
